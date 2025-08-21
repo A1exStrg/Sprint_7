@@ -1,0 +1,13 @@
+# IDE
+../Sprint__7/.idea/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual env
+venv/
+env/
+
+# Allure
+target/
