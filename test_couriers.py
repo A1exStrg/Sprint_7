@@ -9,9 +9,9 @@ def _u8() -> str:
     return uuid.uuid4().hex[:8]
 
 
-# ──────────────────────────────────────────────────────────────────────────────
+
 # Фикстура: создает уникального курьера (для теста дубликата)
-# ──────────────────────────────────────────────────────────────────────────────
+
 @pytest.fixture
 def new_courier():
     login = f"login_{_u8()}"
@@ -22,12 +22,17 @@ def new_courier():
     resp = requests.post(f"{BASE_URL}/courier", data=payload)  # API принимает form-data
     assert resp.status_code in (200, 201), f"Не удалось создать курьера в фикстуре: {resp.status_code} {resp.text}"
 
+    # Явно убеждаемся, что контракт — JSON
+    js = resp.json()
+    if isinstance(js, dict) and "ok" in js:
+        assert js["ok"] is True, f"Ожидали ok=true при создании в фикстуре, получили: {js}"
+
     return login, password, first_name
 
 
-# ──────────────────────────────────────────────────────────────────────────────
+
 # Позитивный кейс: курьера можно создать
-# ──────────────────────────────────────────────────────────────────────────────
+
 @allure.epic("Курьеры")
 @allure.feature("Создание курьера")
 @allure.story("Успешное создание курьера")
@@ -43,19 +48,16 @@ def test_create_courier_success():
         allure.attach(resp.text, "create_response", allure.attachment_type.JSON)
 
     assert resp.status_code in (200, 201), f"Ожидали 200/201, получили {resp.status_code}: {resp.text}"
-    # Если API возвращает {"ok": true} — мягкая проверка
-    try:
-        js = resp.json()
-        if isinstance(js, dict) and "ok" in js:
-            assert js["ok"] is True, f"Ожидали ok=true, получили: {js}"
-    except ValueError:
-        # тело не JSON — допустимо, если API так реализован
-        pass
+
+    # Если контракт подразумевает JSON — парсим без try/except
+    js = resp.json()
+    if isinstance(js, dict) and "ok" in js:
+        assert js["ok"] is True, f"Ожидали ok=true, получили: {js}"
 
 
-# ──────────────────────────────────────────────────────────────────────────────
+
 # Нельзя создать двух одинаковых курьеров
-# ──────────────────────────────────────────────────────────────────────────────
+
 @allure.epic("Курьеры")
 @allure.feature("Создание курьера")
 @allure.story("Попытка создать курьера с уже существующим логином")
@@ -69,17 +71,16 @@ def test_create_duplicate_courier(new_courier):
         allure.attach(resp.text, "duplicate_response", allure.attachment_type.JSON)
 
     assert resp.status_code == 409, f"Ожидали 409, получили {resp.status_code}: {resp.text}"
-    try:
-        msg = resp.json().get("message", "")
-    except ValueError:
-        msg = resp.text
+
+    js = resp.json()
+    assert isinstance(js, dict), f"Ожидали JSON-ответ при 409, получили: {resp.text}"
+    msg = js.get("message", "")
     assert "уже используется" in msg.lower(), f"Ожидали сообщение о дубликате, получили: {msg}"
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 # Чтобы создать курьера, нужно передать все обязательные поля
 # login и password — обязательные; firstName — НЕ обязательное
-# ──────────────────────────────────────────────────────────────────────────────
+
 @allure.epic("Курьеры")
 @allure.feature("Создание курьера")
 @allure.title("Отсутствуют обязательные поля → 400; без firstName — успех")
@@ -101,15 +102,15 @@ def test_create_courier_missing_required_field(missing_field):
         assert resp.status_code == 400, (
             f"Ожидали 400 при отсутствии {missing_field}, получили {resp.status_code}: {resp.text}"
         )
-        assert "недостаточно данных" in resp.text.lower(), f"Ожидали сообщение про недостаток данных, получили: {resp.text}"
+        js = resp.json()
+        # в контракте обычно возвращают {"message": "...Недостаточно данных..."}
+        msg = (js.get("message") or "").lower()
+        assert "недостаточно данных" in msg, f"Ожидали сообщение про недостаток данных, получили: {js}"
     else:
         # firstName — необязателен → ожидаем успешное создание
         assert resp.status_code in (200, 201), (
             f"Ожидали 200/201 при отсутствии firstName, получили {resp.status_code}: {resp.text}"
         )
-        try:
-            js = resp.json()
-            if isinstance(js, dict) and "ok" in js:
-                assert js["ok"] is True
-        except ValueError:
-            pass
+        js = resp.json()
+        if isinstance(js, dict) and "ok" in js:
+            assert js["ok"] is True, f"Ожидали ok=true, получили: {js}"
