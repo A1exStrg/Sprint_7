@@ -22,6 +22,7 @@ def new_courier():
     resp = requests.post(f"{BASE_URL}/courier", data=payload)  # API принимает form-data
     assert resp.status_code in (200, 201), f"Не удалось создать курьера в фикстуре: {resp.status_code} {resp.text}"
 
+
     # Явно убеждаемся, что контракт — JSON
     js = resp.json()
     if isinstance(js, dict) and "ok" in js:
